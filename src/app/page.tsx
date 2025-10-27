@@ -2,15 +2,14 @@
 
 import { useState } from 'react';
 import styles from './page.module.css';
-let flip = false;
 const colorC = (
   board: number[][],
   y: number,
   x: number,
   directions: number[][],
   turnColor: number,
-) => {
-  flip = false;
+): [number[][], boolean] => {
+  let didflip = false;
   const newBoard = structuredClone(board);
   if (board[y][x] === 0 || board[y][x] === 3)
     directions.forEach(([dy, dx]) => {
@@ -20,21 +19,22 @@ const colorC = (
           n++;
         }
         if (board[y + dy * n] !== undefined && board[y + dy * n][x + dx * n] === turnColor) {
-          flip = true;
+          didflip = true;
           newBoard[y][x] = turnColor;
           for (let i = 1; i <= n; i++) {
             newBoard[y + dy * i][x + dx * i] = turnColor;
           }
-          if (board[y + dy * n] !== undefined && board[y + dy * n][x + dx * n] === turnColor) {
-            newBoard[y][x] = turnColor;
-          }
         }
       }
     });
-  return newBoard;
+  return [newBoard, didflip];
 };
 
-const reference = (directions: number[][], board: number[][], turnColor: number) => {
+const reference = (
+  directions: number[][],
+  board: number[][],
+  turnColor: number,
+): [number[][], boolean] => {
   const newBoard = structuredClone(board);
   for (let y = 0; y <= 7; y++) {
     for (let x = 0; x <= 7; x++) {
@@ -43,6 +43,7 @@ const reference = (directions: number[][], board: number[][], turnColor: number)
       }
     }
   }
+  let hasPossibleMove = false;
   for (let y = 0; y <= 7; y++) {
     for (let x = 0; x <= 7; x++) {
       if (newBoard[y][x] === 0) {
@@ -59,6 +60,7 @@ const reference = (directions: number[][], board: number[][], turnColor: number)
 
               if (board[y + dy * n] !== undefined && board[y + dy * n][x + dx * n] === turnColor) {
                 newBoard[y][x] = 3;
+                hasPossibleMove = true;
               }
             }
           }
@@ -66,21 +68,11 @@ const reference = (directions: number[][], board: number[][], turnColor: number)
       }
     }
   }
-  return newBoard;
+  return [newBoard, hasPossibleMove];
 };
 
 export default function Home() {
   const [turnColor, setTurnColor] = useState(1);
-  const [board, setboard] = useState([
-    [0, 0, 0, 0, 0, 0, 0, 0],
-    [0, 0, 0, 0, 0, 0, 0, 0],
-    [0, 0, 0, 0, 0, 0, 0, 0],
-    [0, 0, 0, 1, 2, 0, 0, 0],
-    [0, 0, 0, 2, 1, 0, 0, 0],
-    [0, 0, 0, 0, 0, 0, 0, 0],
-    [0, 0, 0, 0, 0, 0, 0, 0],
-    [0, 0, 0, 0, 0, 0, 0, 0],
-  ]); // 0: なし , 1: 黒, 2: 白
   const directions = [
     [-1, 0],
     [-1, 1],
@@ -91,21 +83,40 @@ export default function Home() {
     [0, -1],
     [-1, -1],
   ];
+  const [board, setBoard] = useState(() => {
+    const initialBoard = [
+      [0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 1, 2, 0, 0, 0],
+      [0, 0, 0, 2, 1, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0],
+    ]; // 0: なし , 1: 黒, 2: 白
+    const [calculatedBoard, _] = reference(directions, initialBoard, 1); // 1 = 黒
+    return calculatedBoard;
+  });
+
   const clickHandler = (x: number, y: number) => {
-    console.log(x, y);
-    const p = colorC(board, y, x, directions, turnColor);
-    const f = reference(directions, p, 2 / turnColor);
-    if (flip) {
+    const [placeBoard, didflip] = colorC(board, y, x, directions, turnColor);
+    const [nextBoard, _] = reference(directions, placeBoard, 2 / turnColor);
+    if (didflip) {
       setTurnColor(2 / turnColor);
-      setboard(f);
+      setBoard(nextBoard);
     }
   };
 
   const pass = () => {
-    const newBoard = structuredClone(board);
-    const f = reference(directions, newBoard, 2 / turnColor);
+    const [_, hasCurrentMove] = reference(directions, board, turnColor);
+    if (hasCurrentMove) {
+      console.log('まだ置ける場所があるため、パスはできません');
+      return;
+    }
+    console.log(`${turnColor === 1 ? '黒' : '白'} はパスしました`);
     setTurnColor(2 / turnColor);
-    return setboard(f);
+    const [nextBoard, _2] = reference(directions, board, 2 / turnColor);
+    setBoard(nextBoard);
   };
   type CountMap = Record<number, number>;
   const flat = board.flat();
@@ -132,7 +143,7 @@ export default function Home() {
         </button>
       </div>
       <div className={styles.board}>
-        {reference(directions, board, turnColor).map((row, y) =>
+        {board.map((row, y) =>
           row.map((color, x) => (
             <div className={styles.cell} key={`${x}-${y}`} onClick={() => clickHandler(x, y)}>
               {color !== 0 && (
